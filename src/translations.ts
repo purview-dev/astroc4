@@ -11,6 +11,8 @@ export const translations = {
 		'likec4.fence.title': 'Diagram',
 		'likec4.fence.hint': 'Click any node to open its details.',
 		'likec4.fence.loading': 'Loading diagram…',
+		'likec4.dialog.open': 'Open diagram',
+		'likec4.dialog.close': 'Close diagram',
 		'likec4.error.title': 'We couldn’t load this diagram.',
 		'likec4.error.body': 'Please retry, or refresh the page if the issue persists.',
 		'likec4.error.retry': 'Retry',

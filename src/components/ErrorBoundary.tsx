@@ -1,4 +1,4 @@
-// Styled by the `.likec4-error` rules in DiagramFrame.astro, always an ancestor.
+// Styled by the `.likec4-error` rules in likec4.css.
 
 import { Component, type ReactNode } from 'react';
 

@@ -72,6 +72,20 @@ describe('likec4Integration', () => {
 		expect(vite.optimizeDeps).toEqual({ include: ['react/compiler-runtime'] });
 	});
 
+	it.each([true, false])('injects the shared stylesheet into every page (fences: %s)', async (fences) => {
+		const injectScript = vi.fn();
+
+		await likec4Integration({ fences }).hooks['astro:config:setup']!({
+			command: 'dev',
+			config: { root: pathToFileURL(process.cwd()), vite: {}, integrations: [] },
+			updateConfig: vi.fn(),
+			injectScript,
+			logger: stubLogger(),
+		} as never);
+
+		expect(injectScript).toHaveBeenCalledWith('page-ssr', `import '${PACKAGE_NAME}/components/likec4.css';`);
+	});
+
 	it('injects a page script that mounts .md fences only on pages that have one', async () => {
 		const injectScript = vi.fn();
 		const updateConfig = vi.fn();

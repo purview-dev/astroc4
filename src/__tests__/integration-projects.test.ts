@@ -27,6 +27,7 @@ async function setup(root: string, options: LikeC4IntegrationOptions) {
 	await likec4Integration({ ...options, fences: false }).hooks['astro:config:setup']!({
 		command: 'dev',
 		config: { root: pathToFileURL(join(root, '/')), vite: {}, integrations: [] },
+		injectScript: vi.fn(),
 		updateConfig,
 		logger,
 	} as never);
@@ -75,6 +76,7 @@ describe('likec4Integration with projects', () => {
 		await integration.hooks['astro:config:setup']!({
 			command: 'build',
 			config: { root: pathToFileURL(join(site, '/')), base: '/', vite: {}, integrations: [] },
+			injectScript: vi.fn(),
 			updateConfig,
 			logger,
 		} as never);

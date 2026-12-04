@@ -293,9 +293,8 @@ function coloursOf(source: string, language: string): number | undefined {
 	return new Set([...body.matchAll(/--0:(#[0-9A-Fa-f]{3,8})/g)].map((match) => match[1]?.toLowerCase())).size;
 }
 
-// Astro scopes component styles, so the class attribute carries a hash:
-// match the class *list*, not `class="likec4-frame"`, and not the CSS, which
-// also contains the name.
+// Match the class *list*, not `class="likec4-frame"` exactly, and not the CSS,
+// which also contains the name.
 const framesIn = (source: string): number =>
 	(source.match(/class="[^"]*\blikec4-frame\b[^"]*"/g) ?? []).length;
 

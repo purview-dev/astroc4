@@ -23,6 +23,8 @@ Two cases are English-only:
 | `likec4.fence.title` | Default heading of a diagram fence in `.mdx` |
 | `likec4.fence.hint` | The hint line for fences in `.mdx` |
 | `likec4.fence.loading` | The fence island's placeholder in `.mdx` |
+| `likec4.dialog.open` | The `banner` trigger's action, and the `button` text when there is no title |
+| `likec4.dialog.close` | The dialog's close button (its accessible name) |
 | `likec4.error.title` | Error boundary heading |
 | `likec4.error.body` | Error boundary body |
 | `likec4.error.retry` | Retry button |

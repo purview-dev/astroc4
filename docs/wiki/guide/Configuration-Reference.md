@@ -67,11 +67,20 @@ Both are read with `process.env`, so they apply to `astro dev`, `astro build`,
 | `view` | the first view the source declares; required for an empty fence | Which view to render. |
 | `project` | the only project; required when there are several | For an empty fence: which project the view is in. |
 | `file` | — | A `.c4` file relative to the page, inside the site, rendered instead of the fence body. |
-| `title` | `Diagram` (translated in `.mdx`) | Shell heading. |
-| `description` | — | Shell sub-heading. |
-| `height` | `420` | Diagram height in pixels. |
-| `collapsible` | `true` | Render the shell as a `<details>`. |
-| `defaultOpen` | `true` | Whether that `<details>` starts open. |
+| `mode` | `card` | `card`, `bare`, `button` or `banner`. |
+| `title` | `Diagram` (translated in `.mdx`) | Heading; `false` hides it. |
+| `description` | — | Sub-heading; `false` hides it. |
+| `hint` | translated `likec4.fence.hint` | Hint line; `false` hides it. |
+| `badge` | — | The "click a node" badge. |
+| `label` | the title, or "Open diagram" | The trigger's text in `button` / `banner` mode. |
+| `height` | `420` | Diagram height: pixels, or any CSS length. |
+| `width` | — | Block width, or the dialog's in `button` / `banner` mode. |
+| `collapsible` | `true` | `card`: render the shell as a `<details>`. |
+| `defaultOpen` | `true` | `card`: whether that `<details>` starts open. |
+| `class` / `style` | — | Added to the root element. |
+
+Markers take the same keys. See [Display and Styling](Display-and-Styling.md).
+A key not listed here is ignored with a warning that suggests the key meant.
 
 ## `<LikeC4View>` props
 
@@ -81,9 +90,23 @@ Both are read with `process.env`, so they apply to `astro dev`, `astro build`,
 | `project` | `string` | the only project; required when there are several |
 | `file` | `string` | — (a `.c4` file relative to `src/`) |
 | `projectId` | `string` | deprecated alias of `project` |
-| `title` / `description` | `string` | translated defaults |
-| `height` | `number` | `480` |
+| `mode` | `'card' \| 'bare' \| 'button' \| 'banner'` | `'card'` |
+| `title` / `description` / `hint` / `badge` | `string \| false` | translated defaults; `false` hides |
+| `label` | `string` | `title`, or "Open diagram" |
+| `height` | `number \| string` | `480` |
+| `width` | `number \| string` | — |
 | `collapsible` / `defaultOpen` | `boolean` | `true` |
+| `class` / `style` | `string` | — |
+
+Slots: `title`, `description`, `footer`, `trigger`.
+
+## Style tokens
+
+`--likec4-border`, `-surface`, `-surface-alt`, `-text`, `-text-muted`,
+`-accent`, `-skeleton`, `-danger`, `-danger-soft`, `-danger-text`, `-radius`,
+`-backdrop`, and the default sizes `--likec4-height`, `-width`,
+`-dialog-height`, `-dialog-width`. Defaults and uses are in
+[Display and Styling](Display-and-Styling.md#tokens).
 
 ## What is *not* configurable, on purpose
 

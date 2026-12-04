@@ -28,8 +28,12 @@ src/                                  TypeScript sources — bundled into dist/ 
   components/                           shipped as source: the site compiles these
     LikeC4View.astro        author-facing wrapper for a project view
     LikeC4Fence.astro       target of the fence transform
-    DiagramShell.astro      collapsible shell, plain CSS over the --likec4-* tokens
-    DiagramFrame.astro      the sized container
+    DiagramShell.astro      every mode's markup around the one island slot (fencePlaceholder mirrors it)
+    DiagramHeading.astro    title / description / hint, as blocks or as phrasing content
+    chrome.ts               display options: modes, lengths, `false`-hiding (Node-safe; fences.ts uses it)
+    dialog.ts               fallback for invoker commands and `closedby`
+    project-id.ts           server-side `project` → LikeC4 id, shared by both components
+    likec4.css              every style, zero specificity, injected into each page
     LoadingPlaceholder.astro  pre-hydration placeholder (carries the height)
     LikeC4ProjectView.tsx   island: loads a project through `likec4:model`'s `loadModel`
     LikeC4InlineView.tsx    island: renders a build-time model dump

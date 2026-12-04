@@ -1,0 +1,38 @@
+---
+import type { ChromeSlots } from './DiagramShell.astro';
+
+interface Props {
+	title?: string;
+	description?: string;
+	hint?: string;
+	slots: ChromeSlots;
+	/** Inside a `<button>` only phrasing content is allowed. */
+	inline?: boolean;
+	level?: 2 | 3;
+	titleId?: string;
+}
+
+const { title, description, hint, slots, inline = false, level = 3, titleId } = Astro.props;
+
+const Title = inline ? 'span' : (`h${level}` as const);
+const Text = inline ? 'span' : 'p';
+const Wrap = inline ? 'span' : 'div';
+---
+
+<Wrap class="likec4-shell__heading">
+	{
+		(slots.title || title) && (
+			<Title class="likec4-shell__title" id={titleId}>
+				{slots.title ? <Fragment set:html={slots.title} /> : title}
+			</Title>
+		)
+	}
+	{
+		(slots.description || description) && (
+			<Text class="likec4-shell__description">
+				{slots.description ? <Fragment set:html={slots.description} /> : description}
+			</Text>
+		)
+	}
+	{hint && <Text class="likec4-shell__hint">{hint}</Text>}
+</Wrap>

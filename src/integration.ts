@@ -137,6 +137,10 @@ export function likec4Integration({
 					},
 				});
 
+				// Every page, not just the components': a .md fence's placeholder is
+				// plain HTML, and must be styled before its script loads.
+				injectScript('page-ssr', `import '${PACKAGE_NAME}/components/likec4.css';`);
+
 				if (fences) {
 					await registerFences(config, updateConfig, logger, resolved, validation, resolveMarkers(markers, root));
 					injectScript('page', MD_FENCES_SCRIPT);
@@ -268,6 +272,7 @@ async function registerFences(
 			onInvalid: (message) => logger.warn(message),
 			markers,
 			onMarkerFallback: (message) => logger.warn(message),
+			onUnknownOption: (message) => logger.warn(message),
 		});
 
 	// No processor configured means Astro's default, which is Sätteri.

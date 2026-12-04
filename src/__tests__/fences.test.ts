@@ -100,7 +100,7 @@ describe('the ```likec4 fence transform', () => {
 		expect(html).toContain('data-astroc4-fence');
 		expect(html).toContain('data-view-id="flow"');
 		expect(html).toContain('class="likec4-frame"');
-		expect(html).toContain('height: 360px');
+		expect(html).toContain('--_likec4-height: 360px');
 		const model = JSON.parse(decodeAttribute(/data-model="([^"]*)"/.exec(html)![1]!));
 		expect(Object.keys(model.views)).toContain('flow');
 	});
@@ -295,7 +295,7 @@ describe('the ```likec4 fence transform', () => {
 		await expect(Promise.resolve(plugin.code?.(fence(''), ctx))).rejects.toThrow(/needs `view="<id>"`/);
 	});
 
-	it('rewrites an empty fence into the project view component', async () => {
+	it('rewrites an empty fence into the fence component, like every other fence, for the same defaults', async () => {
 		const { ctx, plugin, inserted, replaced } = pluginFor('```likec4 view="pageLoad" height=360\n```');
 
 		await plugin.code?.(fence('view="pageLoad" height=360'), ctx);
@@ -303,7 +303,7 @@ describe('the ```likec4 fence transform', () => {
 		expect(replaced).toHaveLength(1);
 		expect(replaced[0]?.next).toMatchObject({
 			type: 'mdxJsxFlowElement',
-			name: '__LikeC4View',
+			name: '__LikeC4Fence',
 			attributes: [
 				{ name: 'height', value: '360' },
 				{ name: 'viewId', value: 'pageLoad' },
@@ -314,16 +314,16 @@ describe('the ```likec4 fence transform', () => {
 
 		expect(inserted).toHaveLength(1);
 		expect(inserted[0]?.nodes).toHaveLength(1);
-		expect(JSON.stringify(inserted[0]?.nodes)).toContain('@purview-dev/astroc4/components/LikeC4View.astro');
+		expect(JSON.stringify(inserted[0]?.nodes)).toContain('@purview-dev/astroc4/components/LikeC4Fence.astro');
 	});
 
-	it('passes project= through to the project view component', async () => {
+	it('passes project= through to the fence component', async () => {
 		const { ctx, plugin, replaced } = pluginFor('```likec4 view="index" project="architecture"\n```');
 
 		await plugin.code?.(fence('view="index" project="architecture"'), ctx);
 
 		expect(replaced[0]?.next).toMatchObject({
-			name: '__LikeC4View',
+			name: '__LikeC4Fence',
 			attributes: expect.arrayContaining([{ type: 'mdxJsxAttribute', name: 'project', value: 'architecture' }]),
 		});
 	});
@@ -395,19 +395,151 @@ describe('the ```likec4 fence transform', () => {
 		const closed = fencePlaceholder({ viewId: 'v', title: 'Flow', defaultOpen: false });
 		const flat = fencePlaceholder({ viewId: 'v', collapsible: false });
 
-		expect(open).toContain('<details open>');
+		expect(open).toContain('<details class="likec4-shell__details" open>');
 		expect(open).toMatch(/<h3[^>]*>Diagram<\/h3>/);
-		expect(closed).toContain('<details>');
+		expect(open).toContain('class="likec4-shell__hint"');
+		expect(closed).toMatch(/<details class="likec4-shell__details">/);
 		expect(closed).toContain('>Flow<');
 		expect(flat).not.toContain('<details');
-		expect(flat).toContain('<header');
+		expect(flat).toContain('<header class="likec4-shell__header">');
 	});
 
-	it('styles a .md fence from the public --likec4-* tokens, never declaring them', () => {
-		const html = fencePlaceholder({ viewId: 'v' });
+	it('leaves .md fence styling to likec4.css: classes, no inline rules, no public tokens declared', () => {
+		const html = fencePlaceholder({ viewId: 'v', height: 360, width: '40rem' });
 
-		expect(html).toContain('var(--likec4-border, var(--sl-color-gray-5,');
+		expect(html).toContain('likec4-shell likec4-shell--card');
+		expect(html).toContain('style="--_likec4-width: 40rem; --_likec4-height: 360px; --_likec4-default-height: 420px;"');
+		expect(html.match(/style="/g)).toHaveLength(1);
 		expect(html).not.toMatch(/--likec4-[a-z-]+\s*:/);
+	});
+
+	it('hides any piece of chrome given false', () => {
+		const html = fencePlaceholder({ viewId: 'v', title: 'false', hint: 'false', description: 'Kept' });
+
+		expect(html).not.toContain('likec4-shell__title');
+		expect(html).not.toContain('likec4-shell__hint');
+		expect(html).toContain('>Kept<');
+	});
+
+	it('renders no header at all when every heading is hidden, and cannot collapse', () => {
+		const html = fencePlaceholder({ viewId: 'v', title: false, hint: false });
+
+		expect(html).not.toContain('<details');
+		expect(html).not.toContain('likec4-shell__header');
+		expect(html).toContain('class="likec4-frame"');
+	});
+
+	it('renders bare mode as the frame alone, labelled by its title', () => {
+		const html = fencePlaceholder({ viewId: 'v', mode: 'bare', title: 'Flow', description: 'ignored' });
+
+		expect(html).toContain('likec4-shell--bare');
+		expect(html).toContain('aria-label="Flow"');
+		expect(html).not.toContain('likec4-shell__header');
+		expect(html).not.toContain('ignored');
+	});
+
+	it.each(['button', 'banner'] as const)('renders %s mode as a trigger for a modal dialog holding the frame', (mode) => {
+		const html = fencePlaceholder({ viewId: 'v', mode, title: 'Flow', description: 'How it flows', label: 'Show me' });
+		const dialogId = /<dialog class="likec4-dialog" id="([^"]+)"/.exec(html)?.[1];
+
+		expect(dialogId).toBeDefined();
+		expect(html).toContain(`commandfor="${dialogId}" command="show-modal" data-likec4-open`);
+		expect(html).toContain('closedby="any"');
+		expect(html).toContain(`aria-labelledby="${dialogId}-title"`);
+		expect(html).toMatch(new RegExp(`<h2 class="likec4-shell__title" id="${dialogId}-title">Flow</h2>`));
+		expect(html).toContain('<form method="dialog" class="likec4-dialog__close-form">');
+		expect(html).toContain('>Show me<');
+		expect(html.indexOf('<dialog')).toBeLessThan(html.indexOf('class="likec4-frame"'));
+		expect(html).not.toContain('<details');
+	});
+
+	it('gives each dialog its own id', () => {
+		const first = / id="([^"]+)"/.exec(fencePlaceholder({ viewId: 'v', mode: 'button' }))?.[1];
+		const second = / id="([^"]+)"/.exec(fencePlaceholder({ viewId: 'v', mode: 'button' }))?.[1];
+
+		expect(first).not.toBe(second);
+	});
+
+	it('puts a banner\'s heading in phrasing content, since it sits inside a <button>', () => {
+		const html = fencePlaceholder({ viewId: 'v', mode: 'banner', title: 'Flow', description: 'Desc' });
+		const banner = /<button type="button" class="likec4-banner"[^>]*>(.*?)<\/button>/.exec(html)?.[1] ?? '';
+
+		expect(banner).toContain('<span class="likec4-shell__title">Flow</span>');
+		expect(banner).not.toMatch(/<(h\d|p|div)\b/);
+		expect(banner).toContain('>Open diagram<');
+	});
+
+	it('appends the author\'s class and style to the root', () => {
+		const html = fencePlaceholder({ viewId: 'v', class: 'wide "x"', style: 'margin: 0;' });
+
+		expect(html).toContain('class="not-content likec4-shell likec4-shell--card likec4-md-fence wide &quot;x&quot;"');
+		expect(html).toContain('--_likec4-default-height: 420px; margin: 0;"');
+	});
+
+	it.each([
+		[{ mode: 'popup' }, /mode="popup" is not one of card, bare, button, banner/],
+		[{ height: '10px; color: red' }, /height="10px; color: red" is not a CSS length/],
+		[{ width: 'url(x)"' }, /width="url\(x\)"" is not a CSS length/],
+	])('refuses %o', (options, message) => {
+		expect(() => fencePlaceholder({ viewId: 'v', ...options })).toThrow(message);
+	});
+
+	it.each(['md', 'mdx'] as const)('fails a .%s fence with an unknown mode', async (format) => {
+		const { ctx, plugin } = pluginFor('```likec4 view="index" mode="popup"\n```', format);
+
+		await expect(Promise.resolve(plugin.code?.(fence('view="index" mode="popup"'), ctx))).rejects.toThrow(
+			/fence: mode="popup" is not one of/,
+		);
+	});
+
+	it('passes the chrome options through to the .mdx components', async () => {
+		const meta = 'view="index" mode="banner" width="40rem" hint=false label="Open" class="mine" style="margin: 0"';
+		const { ctx, plugin, replaced } = pluginFor('```likec4 ' + meta + '\n```');
+
+		await plugin.code?.(fence(meta), ctx);
+
+		expect(replaced[0]?.next).toMatchObject({
+			name: '__LikeC4Fence',
+			attributes: expect.arrayContaining(
+				[
+					['mode', 'banner'],
+					['width', '40rem'],
+					['hint', 'false'],
+					['label', 'Open'],
+					['class', 'mine'],
+					['style', 'margin: 0'],
+				].map(([name, value]) => ({ type: 'mdxJsxAttribute', name, value })),
+			),
+		});
+	});
+
+	it.each(['md', 'mdx'] as const)('warns about a .%s fence key no option uses, suggesting the one meant', async (format) => {
+		const onUnknownOption = vi.fn();
+		const build = likec4Fences({ onUnknownOption }) as unknown as typeof fencePlugin;
+		const meta = 'view="index" heigth=300 Title="T" veiw="x" colour=red';
+		const { ctx, plugin, replaced } = pluginFor('```likec4 ' + meta + '\n```', format, build);
+
+		await plugin.code?.(fence(meta), ctx);
+
+		expect(replaced).toHaveLength(1);
+		expect(onUnknownOption.mock.calls.map(([message]) => message.replace(/^.*fence: /, ''))).toEqual([
+			'unknown option "heigth" (did you mean "height"?); it is ignored.',
+			'unknown option "Title" (did you mean "title"?); it is ignored.',
+			'unknown option "veiw" (did you mean "view"?); it is ignored.',
+			'unknown option "colour"; it is ignored.',
+		]);
+	});
+
+	it('does not warn about the options it knows', async () => {
+		const onUnknownOption = vi.fn();
+		const build = likec4Fences({ onUnknownOption }) as unknown as typeof fencePlugin;
+		const meta =
+			'view="index" project="p" mode=card title=T description=D hint=false badge=B label=L height=1 width=1 collapsible=true defaultOpen=true class=c style="margin: 0"';
+		const { ctx, plugin } = pluginFor('```likec4 ' + meta + '\n```', 'md', build);
+
+		await plugin.code?.(fence(meta), ctx);
+
+		expect(onUnknownOption).not.toHaveBeenCalled();
 	});
 
 	it('inserts nothing when no fence was rewritten', async () => {

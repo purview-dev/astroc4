@@ -138,6 +138,16 @@ component). If it never mounts:
    `1.0.0-prerelease.7`, whose script installs it first. Builds are unaffected.
 
 
+## A `.md` diagram ignores `mode=` or my CSS after upgrading
+
+Astro's content layer caches each page's rendered HTML, keyed by the page's
+source. It does not key on this package's version, so after upgrading to
+1.0.0-prerelease.10, a `.md` page you have not edited keeps the placeholder
+rendered by the previous version. That placeholder still renders, with inline
+styles, but has no display modes, and site CSS cannot override it. Delete the
+cache (`node_modules/.astro/data-store.json`) or run `astro build --force`
+once. CI builds that start clean are unaffected.
+
 ## Build fails: `Several LikeC4 projects exist (…); pass project="…"`
 
 The site has more than one LikeC4 project — discovered under the site root or

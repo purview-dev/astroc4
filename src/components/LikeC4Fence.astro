@@ -1,59 +1,64 @@
 ---
-// Target of the ```likec4 fence transform in .mdx (src/fences.ts).
+// Target of the ```likec4 fence transform in .mdx (src/fences.ts), for every
+// form of fence, so all of them share one set of defaults.
 
-import DiagramFrame from './DiagramFrame.astro';
+import { type LooseChromeProps, resolveChrome } from './chrome.ts';
 import DiagramShell from './DiagramShell.astro';
 import LikeC4InlineView from './LikeC4InlineView';
+import LikeC4ProjectView from './LikeC4ProjectView';
 import LoadingPlaceholder from './LoadingPlaceholder.astro';
 import { getIslandLabels, getTranslator } from './labels';
+import { serverProjectId } from './project-id.ts';
 
-interface Props {
-	/** Layouted model, JSON-encoded by the fence plugin. */
-	model: string;
+// Every attribute arrives as a string through MDX.
+type Props = LooseChromeProps & {
 	viewId: string;
-	title?: string;
-	description?: string;
-	/** Arrives as a string via the MDX attribute. */
-	height?: string;
-	collapsible?: string;
-	defaultOpen?: string;
-}
+	/** Layouted model, JSON-encoded by the fence plugin; absent for a view of a project. */
+	model?: string;
+	/** For an empty fence: the project the view is in. */
+	project?: string;
+};
 
 // See `LikeC4View.astro`: `t` is Starlight's, and absent on a plain Astro page.
 const t = getTranslator((Astro.locals as { t?: unknown }).t);
 const labels = getIslandLabels(t, 'likec4.fence.loading');
 
-const {
-	model,
-	viewId,
-	title = t('likec4.fence.title'),
-	description,
-	height = '420',
-	collapsible = 'true',
-	defaultOpen = 'true',
-} = Astro.props;
+const { model, viewId, project, ...chromeProps } = Astro.props;
 
 let parsedModel: unknown;
+let likec4Id: string | undefined;
 
-try {
-	parsedModel = JSON.parse(model);
-} catch (cause) {
-	throw new Error('<LikeC4Fence> received a model that is not valid JSON.', { cause });
+if (model !== undefined) {
+	try {
+		parsedModel = JSON.parse(model);
+	} catch (cause) {
+		throw new Error('<LikeC4Fence> received a model that is not valid JSON.', { cause });
+	}
+} else {
+	try {
+		likec4Id = serverProjectId(project, labels);
+	} catch (cause) {
+		throw new Error(`[astroc4] \`\`\`likec4 view="${viewId}" fence: ${(cause as Error).message}`);
+	}
 }
 
-const parsedHeight = Number.parseInt(height, 10);
+const chrome = resolveChrome(chromeProps, {
+	title: t('likec4.fence.title'),
+	hint: t('likec4.fence.hint'),
+	height: '420px',
+});
 ---
 
-<DiagramShell
-	title={title}
-	description={description}
-	hint={t('likec4.fence.hint')}
-	collapsible={collapsible !== 'false'}
-	defaultOpen={defaultOpen !== 'false'}
->
-	<DiagramFrame height={Number.isFinite(parsedHeight) ? parsedHeight : 420}>
-		<LikeC4InlineView model={parsedModel} viewId={viewId} labels={labels} client:only="react">
-			<LoadingPlaceholder slot="fallback" label={labels.loading} />
-		</LikeC4InlineView>
-	</DiagramFrame>
+<DiagramShell {...chrome} openLabel={t('likec4.dialog.open')} closeLabel={t('likec4.dialog.close')}>
+	{
+		parsedModel !== undefined ? (
+			<LikeC4InlineView model={parsedModel} viewId={viewId} labels={labels} client:only="react">
+				<LoadingPlaceholder slot="fallback" label={labels.loading} />
+			</LikeC4InlineView>
+		) : (
+			<LikeC4ProjectView viewId={viewId} projectId={likec4Id} labels={labels} client:only="react">
+				<LoadingPlaceholder slot="fallback" label={labels.loading} />
+			</LikeC4ProjectView>
+		)
+	}
 </DiagramShell>

@@ -1,120 +1,168 @@
 ---
-interface Props {
-	title: string;
+// Renders every mode around the one island in the default slot, so the slot
+// appears once whichever container (`<details>`, `<dialog>`, `<div>`) holds it.
+// The markup matches `fencePlaceholder` in src/fences.ts, which .md pages get.
+
+import { type DiagramMode, type InstanceSize, instanceStyle, isModal, nextDialogId } from './chrome.ts';
+import DiagramHeading from './DiagramHeading.astro';
+
+export interface ChromeSlots {
+	title?: string;
 	description?: string;
-	hint?: string;
-	collapsible?: boolean;
-	defaultOpen?: boolean;
+	footer?: string;
+	trigger?: string;
 }
 
-const { title, description, hint, collapsible = true, defaultOpen = true } = Astro.props;
+interface Props {
+	mode: DiagramMode;
+	title?: string;
+	description?: string;
+	hint?: string;
+	badge?: string;
+	/** The trigger's text in `button` and `banner` modes. */
+	label?: string;
+	openLabel: string;
+	closeLabel: string;
+	collapsible: boolean;
+	defaultOpen: boolean;
+	size: InstanceSize;
+	class?: string;
+	style?: string;
+	/** Rendered HTML of the author's named slots. */
+	slots?: ChromeSlots;
+}
+
+const {
+	mode,
+	title,
+	description,
+	hint,
+	badge,
+	label,
+	openLabel,
+	closeLabel,
+	collapsible,
+	defaultOpen,
+	size,
+	class: className,
+	style,
+	slots = {},
+} = Astro.props;
+
+const modal = isModal(mode);
+const hasHeading = Boolean(title || description || hint || slots.title || slots.description);
+const collapses = mode === 'card' && collapsible && hasHeading;
+const dialogId = modal ? nextDialogId() : undefined;
+const titleId = dialogId && (title || slots.title) ? `${dialogId}-title` : undefined;
+
+const Container = collapses ? 'details' : modal ? 'dialog' : 'div';
+// Loosely typed: `closedby` is newer than Astro's DOM types.
+const containerAttributes: Record<string, string | boolean | undefined> = collapses
+	? { class: 'likec4-shell__details', open: defaultOpen }
+	: modal
+		? {
+				class: 'likec4-dialog',
+				id: dialogId,
+				closedby: 'any',
+				'aria-labelledby': titleId,
+				'aria-label': titleId ? undefined : (label ?? openLabel),
+			}
+		: { class: 'likec4-shell__content' };
+
+const Header = collapses ? 'summary' : 'header';
+const showHeader = mode !== 'bare' && (modal || hasHeading);
+// Loosely typed: invoker commands are newer than Astro's DOM types. See dialog.ts.
+const opener: Record<string, string | undefined> = {
+	type: 'button',
+	commandfor: dialogId,
+	command: 'show-modal',
+	'data-likec4-open': '',
+	'aria-haspopup': 'dialog',
+};
 ---
 
-<section class="not-content likec4-shell">
+<section
+	class:list={['not-content', 'likec4-shell', `likec4-shell--${mode}`, className]}
+	data-likec4-mode={mode}
+	style={instanceStyle(size, style)}
+	aria-label={mode === 'bare' ? title : undefined}
+>
 	{
-		collapsible ? (
-			<details open={defaultOpen}>
-				<summary class="likec4-shell__header">
-					<div class="likec4-shell__heading">
-						<h3 class="likec4-shell__title">{title}</h3>
-						{description && <p class="likec4-shell__description">{description}</p>}
-						{hint && <p class="likec4-shell__hint">{hint}</p>}
-					</div>
-				</summary>
-
-				<div class="likec4-shell__body">
-					<slot />
-				</div>
-			</details>
-		) : (
-			<>
-				<header class="likec4-shell__header">
-					<h3 class="likec4-shell__title likec4-shell__title--block">{title}</h3>
-					{description && <p class="likec4-shell__description">{description}</p>}
-					{hint && <p class="likec4-shell__hint">{hint}</p>}
-				</header>
-
-				<div class="likec4-shell__body">
-					<slot />
-				</div>
-			</>
+		mode === 'button' && (
+			<button class="likec4-trigger" {...opener}>
+				{slots.trigger ? (
+					<Fragment set:html={slots.trigger} />
+				) : (
+					<>
+						<svg class="likec4-trigger__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="6" rx="1.5" /><rect x="14" y="3" width="7" height="6" rx="1.5" /><rect x="14" y="15" width="7" height="6" rx="1.5" /><path d="M10 6h4M17.5 9v6" /></svg>
+						<span class="likec4-trigger__label">{label ?? title ?? openLabel}</span>
+					</>
+				)}
+			</button>
 		)
 	}
+	{
+		mode === 'banner' && (
+			<button class="likec4-banner" {...opener}>
+				{slots.trigger ? (
+					<Fragment set:html={slots.trigger} />
+				) : (
+					<>
+						<svg class="likec4-banner__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="6" rx="1.5" /><rect x="14" y="3" width="7" height="6" rx="1.5" /><rect x="14" y="15" width="7" height="6" rx="1.5" /><path d="M10 6h4M17.5 9v6" /></svg>
+						<span class="likec4-banner__text">
+							<DiagramHeading title={title} description={description} hint={hint} slots={slots} inline />
+						</span>
+						<span class="likec4-banner__action">{label ?? openLabel}</span>
+					</>
+				)}
+			</button>
+		)
+	}
+
+	<Container {...containerAttributes}>
+		{
+			showHeader && (
+				<Header class:list={['likec4-shell__header', modal && 'likec4-dialog__header']}>
+					<DiagramHeading
+						title={title}
+						description={description}
+						hint={hint}
+						slots={slots}
+						level={modal ? 2 : 3}
+						titleId={titleId}
+					/>
+					{modal && (
+						<form method="dialog" class="likec4-dialog__close-form">
+							<button class="likec4-dialog__close" aria-label={closeLabel}>
+								<span aria-hidden="true">✕</span>
+							</button>
+						</form>
+					)}
+				</Header>
+			)
+		}
+
+		<div class="likec4-shell__body">
+			{
+				badge && (
+					<div class="likec4-badge">
+						<span aria-hidden="true">🖱️</span>
+						<span>{badge}</span>
+					</div>
+				)
+			}
+
+			<div class="likec4-frame">
+				<slot />
+			</div>
+
+			{slots.footer && <div class="likec4-shell__footer" set:html={slots.footer} />}
+		</div>
+	</Container>
 </section>
 
-<style>
-	/* Token contract: a site sets the public `--likec4-*` tokens on any ancestor;
-	   components never declare them, only read them into private `--_likec4-*`
-	   names, so an override inherits instead of fighting scoped specificity.
-	   Unset, they fall back to Starlight's palette, then to scheme-neutral
-	   greys and `inherit` (an undefined `var()` with no fallback is invalid). */
-	.likec4-shell {
-		--_likec4-border: var(--likec4-border, var(--sl-color-gray-5, rgba(128, 128, 128, 0.35)));
-		--_likec4-surface: var(--likec4-surface, var(--sl-color-bg, transparent));
-		--_likec4-surface-alt: var(--likec4-surface-alt, var(--sl-color-bg-nav, rgba(128, 128, 128, 0.06)));
-		--_likec4-text: var(--likec4-text, var(--sl-color-white, inherit));
-		--_likec4-text-muted: var(--likec4-text-muted, var(--sl-color-gray-2, rgba(128, 128, 128, 0.95)));
-		--_likec4-accent: var(--likec4-accent, var(--sl-color-text-accent, inherit));
+<script>
+	import { enableDialogs } from './dialog.ts';
 
-		margin-block: 1em;
-		overflow: hidden;
-		border: 1px solid var(--_likec4-border);
-		border-radius: 0.75rem;
-		background: var(--_likec4-surface-alt);
-	}
-
-	.likec4-shell__header {
-		border-bottom: 1px solid var(--_likec4-border);
-		background: var(--_likec4-surface);
-		padding: 1em 1.25rem;
-		line-height: 1.4;
-	}
-
-	summary.likec4-shell__header {
-		cursor: pointer;
-	}
-
-	.likec4-shell__heading {
-		display: inline-block;
-		vertical-align: top;
-	}
-
-	.likec4-shell__title {
-		display: inline;
-		margin: 0;
-		font-size: 1rem;
-		line-height: 1.5rem;
-		font-weight: 600;
-		color: var(--_likec4-text);
-	}
-
-	.likec4-shell__title--block {
-		display: block;
-	}
-
-	.likec4-shell__description {
-		margin: 0.25rem 0 0;
-		font-size: 0.875rem;
-		line-height: 1.25rem;
-		color: var(--_likec4-text-muted);
-	}
-
-	.likec4-shell__hint {
-		margin: 0.5rem 0 0;
-		font-size: 0.75rem;
-		line-height: 1rem;
-		font-weight: 500;
-		color: var(--_likec4-accent);
-	}
-
-	.likec4-shell__body {
-		padding: 1em 1.25rem;
-	}
-
-	@media (min-width: 48rem) {
-		.likec4-shell__header,
-		.likec4-shell__body {
-			padding-inline: 1.5rem;
-		}
-	}
-</style>
+	enableDialogs();
+</script>

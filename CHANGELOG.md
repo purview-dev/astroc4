@@ -4,6 +4,57 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-prerelease.10] - 2026-12-04
+
+### Added
+
+- **Display modes.** Every diagram (`<LikeC4View>`, ` ```likec4 ` fences in
+  `.md` and `.mdx`, `purview:likec4` markers) takes `mode`. The options are
+  `card` (the existing shell, still the default), `bare` (the diagram alone),
+  and `button` / `banner`, which show a trigger that opens the diagram in a
+  native modal `<dialog>`. The dialog closes on Escape, its close button, or a
+  backdrop click. LikeC4's own node-details overlay still opens above it.
+- **Sizes in any CSS unit.** `height` takes pixels or any CSS length (`"60vh"`,
+  `"min(70dvh, 50rem)"`), and the new `width` option does too. Site-wide
+  defaults come from `--likec4-height`, `--likec4-width`,
+  `--likec4-dialog-height` and `--likec4-dialog-width`.
+- **Control over the chrome.** `title`, `description`, `hint` and `badge` each
+  take `false` to hide them (`hint=false` in a fence). `label` sets the trigger
+  text. `class` and `style` reach the root element. `<LikeC4View>` has named
+  slots `title`, `description`, `footer` and `trigger`. New tokens:
+  `--likec4-radius` and `--likec4-backdrop`. New strings: `likec4.dialog.open`
+  and `likec4.dialog.close`.
+- See [Display and Styling](docs/wiki/guide/Display-and-Styling.md).
+- **Unknown fence and marker keys are reported.** A key no option uses, usually a
+  typo like `heigth=300`, logs a warning that names the page and suggests the key
+  meant. It is still ignored and never fails the build.
+
+### Changed
+
+- **All styles are one stylesheet, with zero specificity.** The rules live in
+  `@purview-dev/astroc4/components/likec4.css`, which the integration injects
+  into every page. Every selector is wrapped in `:where()`, so any site rule
+  wins without needing `html .likec4-shell[class]`. The one exception sizes
+  LikeC4's own `.likec4-view`. `.md` placeholders now use the same markup and
+  classes instead of inline styles, so site CSS reaches them. They also gain
+  the hint line `.mdx` fences have.
+- **Every fence has the same defaults.** An empty ` ```likec4 view="…" ` fence
+  in `.mdx` used to render through `<LikeC4View>`, so it took that component's
+  defaults (title "Architecture diagram", a description, the badge, 480px).
+  Now it renders through `<LikeC4Fence>` like every other fence, in `.md` or
+  `.mdx`: title "Diagram", the fence hint, no description or badge, 420px. Set
+  `title`, `description`, `badge` or `height` on the fence to keep the old look.
+- `DiagramFrame.astro` is gone. `DiagramShell.astro` renders the frame.
+- After upgrading, a `.md` page you have not edited may keep its cached,
+  older placeholder until Astro's content cache is cleared (see
+  [Troubleshooting](docs/wiki/Troubleshooting.md)).
+
+### Fixed
+
+- `collapsible=false` and `defaultOpen=false` on an empty ` ```likec4 ` fence
+  in `.mdx` were passed to `<LikeC4View>` as the string `"false"`, which is
+  truthy, so the diagram stayed collapsible and open.
+
 ## [1.0.0-prerelease.9] - 2026-11-24
 
 ### Added

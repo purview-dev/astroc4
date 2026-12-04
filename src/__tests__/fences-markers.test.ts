@@ -110,8 +110,23 @@ describe('purview:likec4 markers', () => {
 
 		expect(parent.children).toHaveLength(1);
 		expect(parent.children[0]?.value).toContain('>System<');
-		expect(parent.children[0]?.value).toContain('height: 360px');
+		expect(parent.children[0]?.value).toContain('--_likec4-height: 360px');
 		expect(parent.children[0]?.value).not.toContain('<details');
+	});
+
+	it('warns about a marker key no option uses, and still renders it', async () => {
+		const onUnknownOption = vi.fn();
+		const onMarkerFallback = vi.fn();
+		const plugin = build({ markers: { root: repo }, onUnknownOption, onMarkerFallback }, SOURCE);
+		const { parent, ctx } = tree([open('file="../architecture/model.c4" titel="System"', 5), mermaid(), close()]);
+
+		await visit(plugin, parent, ctx);
+
+		expect(parent.children).toHaveLength(1);
+		expect(onMarkerFallback).not.toHaveBeenCalled();
+		expect(onUnknownOption).toHaveBeenCalledWith(
+			expect.stringMatching(/page\.md:5: purview:likec4 marker has an unknown option "titel" \(did you mean "title"\?\); it is ignored\.$/),
+		);
 	});
 
 	it('undeclared view keeps mermaid', async () => {
@@ -211,7 +226,7 @@ describe('purview:likec4 markers', () => {
 			mdastPlugins: [likec4Fences({ markers: { root: repo }, onMarkerFallback })],
 		});
 
-		expect(result.html).toContain('<section class="not-content likec4-md-fence"');
+		expect(result.html).toMatch(/<section class="[^"]*\blikec4-md-fence\b/);
 		expect(result.html).not.toContain('mermaid');
 		expect(result.html).not.toContain('purview:likec4');
 		expect(result.html).toContain('<p>after</p>');
@@ -238,7 +253,7 @@ describe('purview:likec4 markers', () => {
 		});
 
 		expect(result.html).toContain('<!-- /purview:likec4 -->');
-		expect(result.html).toContain('<section class="not-content likec4-md-fence"');
+		expect(result.html).toMatch(/<section class="[^"]*\blikec4-md-fence\b/);
 		expect(onMarkerFallback).toHaveBeenCalledTimes(1);
 		expect(onMarkerFallback).toHaveBeenCalledWith(
 			expect.stringMatching(/page\.md:3: a closing purview:likec4 marker has no opening marker\./),

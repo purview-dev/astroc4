@@ -3,6 +3,7 @@
 import { likec4IdFor, projectNames } from 'virtual:astroc4/projects';
 import { createRoot } from 'react-dom/client';
 
+import { enableDialogs } from './dialog.ts';
 import { DEFAULT_LABELS } from './labels';
 import LikeC4InlineView from './LikeC4InlineView';
 import LikeC4ProjectView from './LikeC4ProjectView';
@@ -11,6 +12,8 @@ import { resolveProjectId } from './utils';
 const SELECTOR = '[data-astroc4-fence]:not([data-astroc4-mounted])';
 
 export function mountFences(root: ParentNode = document): void {
+	enableDialogs();
+
 	for (const placeholder of root.querySelectorAll<HTMLElement>(SELECTOR)) {
 		placeholder.dataset.astroc4Mounted = '';
 

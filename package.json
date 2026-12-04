@@ -1,6 +1,6 @@
 {
   "name": "@purview-dev/astroc4",
-  "version": "1.0.0-prerelease.9",
+  "version": "1.0.0-prerelease.10",
   "description": "Interactive LikeC4 architecture diagrams for Astro and Starlight: <LikeC4View>, ```likec4 fences, and LikeC4 syntax highlighting derived from the live Langium grammar.",
   "license": "MIT",
   "author": {
@@ -49,7 +49,8 @@
     "./grammar/likec4.tmLanguage.json": "./dist/likec4.tmLanguage.json",
     "./components/LikeC4View.astro": "./src/components/LikeC4View.astro",
     "./components/LikeC4Fence.astro": "./src/components/LikeC4Fence.astro",
-    "./components/md-fences": "./src/components/md-fences.tsx"
+    "./components/md-fences": "./src/components/md-fences.tsx",
+    "./components/likec4.css": "./src/components/likec4.css"
   },
   "files": [
     "dist",
