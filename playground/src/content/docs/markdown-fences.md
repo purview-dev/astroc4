@@ -29,3 +29,20 @@ views {
 
 ```likec4 view="pageLoad" project="playground" title="A page load, from .md" height=360
 ```
+
+## Behind a banner
+
+```likec4 view="pageLoad" project="playground" mode="banner" title="A page load, behind a banner" description="Opens in a dialog." height="60vh"
+```
+
+## Bare
+
+```likec4 mode="bare" title="Bare in .md" height=240 class="md-bare"
+specification { element box }
+model {
+  a = box 'Alpha'
+  b = box 'Beta'
+  a -> b
+}
+views { view mdBare { include * } }
+```

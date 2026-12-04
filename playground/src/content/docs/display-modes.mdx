@@ -1,0 +1,64 @@
+---
+title: Display modes
+description: Card, bare, button and banner diagrams, sized and styled by the page.
+---
+
+import LikeC4View from '@purview-dev/astroc4/components/LikeC4View.astro';
+
+{/* A plain class selector: it has to beat the package's styles without any specificity tricks. */}
+<style>{`
+	.brand-diagram {
+		--likec4-radius: 0px;
+		--likec4-accent: rgb(220, 38, 38);
+		border-width: 3px;
+	}
+`}</style>
+
+## Card, sized in CSS units
+
+<LikeC4View viewId="internals" project="playground" mode="card" height="40vh" width="32rem" title="Half a column" />
+
+## Card without its chrome
+
+<LikeC4View viewId="publicOnly" project="playground" title={false} description={false} hint={false} badge={false} height={280} />
+
+## Bare
+
+<LikeC4View viewId="publicOnly" project="playground" mode="bare" title="Public containers" height={280} />
+
+## Button
+
+Opens the diagram in a dialog.
+
+<LikeC4View viewId="index" project="playground" mode="button" label="Open the system context" />
+
+## Banner
+
+<LikeC4View
+	viewId="pageLoad"
+	project="playground"
+	mode="banner"
+	title="A page load"
+	description="How a request becomes a rendered page."
+	height="70vh"
+	width="min(96vw, 90rem)"
+/>
+
+## Slots and a site class
+
+<LikeC4View viewId="production" project="playground" class="brand-diagram" style="margin-block: 2rem;" height={300}>
+	<span slot="title">Production, <em>from a slot</em></span>
+	<p slot="footer">A footer from the page: <a href="/fences/">see the fences</a>.</p>
+</LikeC4View>
+
+## A fence as a button
+
+```likec4 mode="button" title="Inline, behind a button" label="Show the inline model"
+specification { element box }
+model {
+  a = box 'Alpha'
+  b = box 'Beta'
+  a -> b 'calls'
+}
+views { view modesInline { include * } }
+```

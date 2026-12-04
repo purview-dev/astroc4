@@ -57,6 +57,7 @@ async function setupVite(root: URL, vite: Record<string, unknown> = {}) {
 	await integration.hooks['astro:config:setup']!({
 		command: 'dev',
 		config: { root, vite, integrations: [] },
+		injectScript: vi.fn(),
 		updateConfig,
 		logger: stubLogger(),
 	} as never);

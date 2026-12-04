@@ -7,6 +7,8 @@
   "likec4.fence.title": "Diagramme",
   "likec4.fence.hint": "Cliquez sur un nœud pour afficher ses détails.",
   "likec4.fence.loading": "Chargement du diagramme…",
+  "likec4.dialog.open": "Ouvrir le diagramme",
+  "likec4.dialog.close": "Fermer le diagramme",
   "likec4.error.title": "Impossible de charger ce diagramme.",
   "likec4.error.body": "Réessayez, ou actualisez la page si le problème persiste.",
   "likec4.error.retry": "Réessayer",

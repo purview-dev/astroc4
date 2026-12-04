@@ -33,7 +33,8 @@ views { view index { include * } }
 ```
 ````
 
-That is the same thing as `<LikeC4View viewId="pageLoad" />`, in fence form. On a
+That draws the same diagram as `<LikeC4View viewId="pageLoad" />`, with a fence's
+defaults (see [Options](#options)) rather than the component's. On a
 site with several projects, add `project="<name>"` (see [Projects](Projects.md)).
 
 **A `.c4` file** — the fence is empty and points at a file, relative to the page:
@@ -48,22 +49,47 @@ the site root.
 
 ## Options
 
-` ```likec4 view="…" project="…" file="…" title="…" description="…" height=420 collapsible=false defaultOpen=false `
+` ```likec4 view="…" project="…" file="…" mode=banner title="…" description="…" hint=false height="60vh" width="40rem" class="…" `
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `view` | the first view the source declares; required when the fence is empty | Which view to render |
 | `project` | the only project; required when there are several | For an empty fence: which project the view is in |
 | `file` | — | A `.c4` file, relative to the page, rendered instead of the fence body |
-| `title` | `Diagram` (translated in `.mdx`) | Shell heading |
-| `description` | — | Shell sub-heading |
-| `height` | `420` | Height in pixels |
-| `collapsible` | `true` | Render the shell as a `<details>` |
-| `defaultOpen` | `true` | Whether it starts open |
+| `mode` | `card` | `card`, `bare`, or `button` / `banner`, which open the diagram in a dialog |
+| `title` | `Diagram` (translated in `.mdx`) | Heading; `false` hides it |
+| `description` | — | Sub-heading; `false` hides it |
+| `hint` | `Click any node to open its details.` (translated in `.mdx`) | Hint line; `false` hides it |
+| `badge` | — | A "click a node" badge |
+| `label` | the title, or "Open diagram" | The `button` / `banner` trigger's text |
+| `height` | `420` | Diagram height: pixels, or any CSS length (`"60vh"`) |
+| `width` | — | Block width, or the dialog's in `button` / `banner` mode |
+| `collapsible` | `true` | `card`: render the shell as a `<details>` |
+| `defaultOpen` | `true` | `card`: whether it starts open |
+| `class` / `style` | — | Added to the diagram's root element |
+
+What each of these does is in [Display and Styling](Display-and-Styling.md). An
+unknown `mode`, or a `height` / `width` that is not a length, fails the build
+like any other invalid fence.
 
 Values may be double-quoted, single-quoted or bare (`height=320`). An empty
-quoted value is allowed (`description=""`) and is dropped from the component's
-props.
+quoted value is allowed (`description=""`) and keeps the default. If a key
+appears twice, the last one wins.
+
+Every form of fence, in `.md` and `.mdx`, has the same defaults: the `Diagram`
+title, the fence hint, no description, no badge, 420px. `<LikeC4View>` has its
+own defaults, which a fence does not inherit even when it names the same view.
+
+A key no option uses, usually a typo, is ignored and logged as a warning that
+names the page and suggests the key meant:
+
+```text
+[WARN] [@purview-dev/astroc4/integration] /site/src/content/docs/page.md: ```likec4 fence: unknown option "heigth" (did you mean "height"?); it is ignored.
+```
+
+It never fails the build, whatever `validation` says: a stray key cannot make a
+diagram wrong, only leave an option unset. Markers report unknown keys the same
+way.
 
 "The first view the source declares" means the first `view <id>` in the
 source. LikeC4 adds an automatic `index` overview to every model, and the fence
@@ -76,16 +102,17 @@ and take the same options. What differs is how the diagram reaches the page:
 
 | | `.mdx` | `.md` |
 | --- | --- | --- |
-| Rendered as | `<LikeC4Fence>` / `<LikeC4View>` | a `<section class="likec4-md-fence">` placeholder, mounted by the page script |
-| Shell | heading, description, hint, badge; collapsible | heading and description; collapsible |
+| Rendered as | `<LikeC4Fence>` | a `<section class="likec4-md-fence">` placeholder, mounted by the page script |
+| Markup and styles | `DiagramShell.astro` | the same markup and classes, written by `src/fences.ts`, styled by the same `likec4.css` |
+| Named slots | `<LikeC4View>` only, when written as a component | — |
 | UI strings | translated through Starlight's i18n | English |
 
 ## What the build does
 
 1. The fence's meta string is parsed into those keys.
-2. An empty fence with no `file` keeps the view name: in `.mdx` it becomes the
-   `<LikeC4View>` component, in `.md` a placeholder carrying `viewId` and
-   `project`.
+2. An empty fence with no `file` keeps the view name: in `.mdx` it becomes
+   `<LikeC4Fence>` with `viewId` and `project` and no model, in `.md` a
+   placeholder carrying `viewId` and `project`.
 3. A fence with source (inline or `file=`) is compiled by LikeC4's Node API
    (`LikeC4.fromSource`) and laid out. The resulting plain-JSON model is passed
    to `<LikeC4Fence>` as a serialised prop in `.mdx`, or written into the
@@ -178,7 +205,7 @@ flowchart LR
 | Opening marker | `<!-- purview:likec4 … -->` alone on its line |
 | `file` | **required.** The `.c4` model, relative to the page, or `/`-rooted at `markers.root` — the repository root, which may be anywhere, not just inside the site |
 | `view` | the view to render; defaults to the first view the model declares |
-| `title`, `description`, `height`, `collapsible`, `defaultOpen` | the same meta options a fence takes |
+| `mode`, `title`, `description`, `hint`, `badge`, `label`, `height`, `width`, `collapsible`, `defaultOpen`, `class`, `style` | the same display options a fence takes; a bad one keeps the fallback, like any other marker problem |
 | Between the markers | what GitHub shows: one ` ```mermaid ` fence, then optionally a link to the model |
 | Closing marker | `<!-- /purview:likec4 -->` alone on its line |
 

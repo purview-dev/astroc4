@@ -8,7 +8,8 @@ Everything you need to put diagrams on a page, then to shape them.
 | [Plain Astro](Plain-Astro.md) | No Starlight: the `@purview-dev/astroc4/integration` entry point, and what the site supplies. |
 | [Projects](Projects.md) | Discovered projects, named projects from other folders, single files, and how a page picks one. |
 | [Fences](Fences.md) | The ` ```likec4 ` forms, their meta options, how `.md` and `.mdx` differ, and what the errors mean. |
-| [Components](Components.md) | `<LikeC4View>`: props, styling, the client islands behind it. |
+| [Components](Components.md) | `<LikeC4View>`: props, slots, the client islands behind it. |
+| [Display and Styling](Display-and-Styling.md) | Card, bare, button and banner modes; sizes in any CSS unit; hiding or replacing the chrome; tokens, classes and overriding the styles. |
 | [Syntax Highlighting](Syntax-Highlighting.md) | How the grammar is fetched, derived, cached and validated — and how to pin it. |
 | [Icons](Icons.md) | Every icon form LikeC4 accepts, and where local files are served from. |
 | [Internationalization](Internationalization.md) | The UI strings and how a site overrides them. |

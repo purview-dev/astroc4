@@ -14,6 +14,16 @@ import { fileURLToPath } from 'node:url';
 
 import type { MdastPluginEntry, PluginFactoryContext } from 'satteri';
 
+import {
+	CHROME_OPTIONS,
+	type ChromeDefaults,
+	instanceStyle,
+	isModal,
+	type LooseChromeProps,
+	nextDialogId,
+	resolveChrome,
+	unknownOptions,
+} from './components/chrome.ts';
 import { MARKER_CLOSE, MARKER_OPEN, parseMarkerOptions, resolveMarkerFile } from './markers.ts';
 import { translations } from './translations.ts';
 import { validationModeFor, type ValidationOptions } from './validation.ts';
@@ -46,18 +56,14 @@ export function preloadLikeC4(): Promise<LikeC4Api> {
 
 const FENCE_LANG = 'likec4';
 
-const INLINE_COMPONENT = '__LikeC4Fence';
-const PROJECT_COMPONENT = '__LikeC4View';
+// Every form of fence, so they all share one set of defaults.
+const FENCE_COMPONENT = '__LikeC4Fence';
 
-// Package specifiers: the import is written into the site's page.
-const PACKAGE_NAME = '@purview-dev/astroc4';
+// A package specifier: the import is written into the site's page.
+const FENCE_IMPORT = '@purview-dev/astroc4/components/LikeC4Fence.astro';
 
-const IMPORTS = {
-	[INLINE_COMPONENT]: `${PACKAGE_NAME}/components/LikeC4Fence.astro`,
-	[PROJECT_COMPONENT]: `${PACKAGE_NAME}/components/LikeC4View.astro`,
-} as const;
-
-type ComponentName = keyof typeof IMPORTS;
+const FENCE_OPTIONS = ['view', 'project', 'file', ...CHROME_OPTIONS] as const;
+const MARKER_OPTIONS = ['file', 'view', ...CHROME_OPTIONS] as const;
 
 const STRINGS = translations.en;
 
@@ -73,11 +79,18 @@ interface Layout {
 const layoutCache = new Map<string, Layout>();
 
 export interface FenceMeta {
+	mode?: string;
 	title?: string;
 	description?: string;
+	hint?: string;
+	badge?: string;
+	label?: string;
 	height?: string;
+	width?: string;
 	collapsible?: string;
 	defaultOpen?: string;
+	class?: string;
+	style?: string;
 	view?: string;
 	project?: string;
 	file?: string;
@@ -241,6 +254,12 @@ export interface FenceOptions {
 	markers?: false | { root: string };
 	/** Called for each marker that keeps its fallback content; markers never fail the build. */
 	onMarkerFallback?: (message: string) => void;
+	/**
+	 * Called for each key a fence or marker has that no option uses, usually a
+	 * typo. It is only reported: a stray key cannot make a diagram wrong, so it
+	 * never fails the build.
+	 */
+	onUnknownOption?: (message: string) => void;
 }
 
 const MARKER_OPEN_TEXT = /<!--\s*purview:likec4\b/;
@@ -254,6 +273,7 @@ export function likec4Fences({
 	onInvalid,
 	markers,
 	onMarkerFallback,
+	onUnknownOption,
 }: FenceOptions = {}): MdastPluginEntry {
 	// A factory runs once per document, so `used` is per page.
 	return (factory: PluginFactoryContext) => {
@@ -264,7 +284,7 @@ export function likec4Fences({
 		// A .md page cannot hold a component, so it gets a placeholder that the
 		// injected page script mounts (src/components/md-fences.tsx).
 		const markdown = factory.sourceFormat !== 'mdx';
-		const used = new Set<ComponentName>();
+		let used = false;
 		const markerRoot = markers ? markers.root : undefined;
 		// How many closing markers an opening marker has found and is handling, but
 		// the walk has not visited directly yet (mutations are deferred, so it still
@@ -335,7 +355,9 @@ export function likec4Fences({
 				let placeholder;
 
 				try {
-					placeholder = await markerPlaceholder(opening[1] ?? '', ctx.fileURL, markerRoot);
+					placeholder = await markerPlaceholder(opening[1] ?? '', ctx.fileURL, markerRoot, (unknown) =>
+						onUnknownOption?.(`${where}: purview:likec4 marker has an ${unknown}; it is ignored.`),
+					);
 				} catch (error) {
 					ctx.removeNode(siblings[closing]!);
 					ctx.removeNode(node);
@@ -360,6 +382,10 @@ export function likec4Fences({
 				};
 				const where = `${describe(ctx.fileURL)}: \`\`\`${FENCE_LANG} fence`;
 				const options = parseFenceMeta(node.meta);
+
+				for (const unknown of unknownOptions(Object.keys(options), FENCE_OPTIONS)) {
+					onUnknownOption?.(`${where}: ${unknown}; it is ignored.`);
+				}
 				let source;
 
 				try {
@@ -372,13 +398,15 @@ export function likec4Fences({
 					return;
 				}
 
-				const common = {
-					title: options.title,
-					description: options.description,
-					height: options.height,
-					collapsible: options.collapsible,
-					defaultOpen: options.defaultOpen,
-				};
+				try {
+					resolveChrome(options, MD_DEFAULTS);
+				} catch (error) {
+					fail(`${where}: ${error instanceof Error ? error.message : String(error)}`);
+
+					return;
+				}
+
+				const common = chromeOptions(options);
 
 				if (source.length === 0) {
 					if (!options.view) {
@@ -397,18 +425,18 @@ export function likec4Fences({
 
 					if (markdown) {
 						ctx.replaceNode(node, {
-							raw: fencePlaceholder({ ...placeholderOptions(options), viewId: options.view, project: options.project }),
+							raw: fencePlaceholder({ ...common, viewId: options.view, project: options.project }),
 							mdxExpressions: false,
 						});
 
 						return;
 					}
 
-					used.add(PROJECT_COMPONENT);
+					used = true;
 
 					ctx.replaceNode(node, {
 						type: 'mdxJsxFlowElement',
-						name: PROJECT_COMPONENT,
+						name: FENCE_COMPONENT,
 						attributes: attributes({ ...common, viewId: options.view, project: options.project }),
 						children: [],
 					});
@@ -436,30 +464,30 @@ export function likec4Fences({
 
 				if (markdown) {
 					ctx.replaceNode(node, {
-						raw: fencePlaceholder({ ...placeholderOptions(options), viewId, model: layout.dump }),
+						raw: fencePlaceholder({ ...common, viewId, model: layout.dump }),
 						mdxExpressions: false,
 					});
 
 					return;
 				}
 
-				used.add(INLINE_COMPONENT);
+				used = true;
 
 				ctx.replaceNode(node, {
 					type: 'mdxJsxFlowElement',
-					name: INLINE_COMPONENT,
+					name: FENCE_COMPONENT,
 					attributes: attributes({ ...common, viewId, model: JSON.stringify(layout.dump) }),
 					children: [],
 				});
 			},
 
 			after(root, ctx) {
-				if (used.size === 0) return;
+				if (!used) return;
 
 				ctx.insertChildAt(
 					root,
 					0,
-					[...used].map((local) => importNode(local, IMPORTS[local])),
+					[importNode(FENCE_COMPONENT, FENCE_IMPORT)],
 				);
 			},
 		};
@@ -502,90 +530,136 @@ function defaultView(source: string, viewIds: string[]): string | undefined {
 	return viewIds[0];
 }
 
-export interface FencePlaceholder {
+export type FencePlaceholder = LooseChromeProps & {
 	viewId: string;
 	/** The laid-out model of an inline or `file=` fence; absent for a project view. */
 	model?: unknown;
 	project?: string;
-	title?: string;
-	description?: string;
-	height?: number;
-	collapsible?: boolean;
-	defaultOpen?: boolean;
-}
-
-/** A theme token with the same fallbacks the Astro components use. */
-const token = {
-	border: 'var(--likec4-border, var(--sl-color-gray-5, rgba(128, 128, 128, 0.35)))',
-	surface: 'var(--likec4-surface, var(--sl-color-bg, transparent))',
-	surfaceAlt: 'var(--likec4-surface-alt, var(--sl-color-bg-nav, rgba(128, 128, 128, 0.06)))',
-	text: 'var(--likec4-text, var(--sl-color-white, inherit))',
-	textMuted: 'var(--likec4-text-muted, var(--sl-color-gray-2, rgba(128, 128, 128, 0.95)))',
 };
 
-/**
- * The HTML a .md fence becomes: the shell, and a sized frame carrying the view
- * and model for `md-fences.tsx`. Everything is escaped — titles and model labels
- * are author text.
- */
-export function fencePlaceholder({
-	viewId,
-	model,
-	project,
-	title = STRINGS['likec4.fence.title'],
-	description,
-	height = 420,
-	collapsible = true,
-	defaultOpen = true,
-}: FencePlaceholder): string {
-	const data = [
-		`data-astroc4-fence`,
-		`data-view-id="${escapeHtml(viewId)}"`,
-		project ? `data-project="${escapeHtml(project)}"` : '',
-		model === undefined ? '' : `data-model="${escapeHtml(JSON.stringify(model))}"`,
-	]
-		.filter(Boolean)
-		.join(' ');
+/** A .md page has no Starlight i18n, so its defaults are the English strings. */
+const MD_DEFAULTS: ChromeDefaults = {
+	title: STRINGS['likec4.fence.title'],
+	hint: STRINGS['likec4.fence.hint'],
+	height: '420px',
+};
 
-	const headerStyle = `display: block; padding: 1em 1.25rem; border-bottom: 1px solid ${token.border}; background: ${token.surface};`;
-	const heading = [
-		`<h3 style="display: inline; margin: 0; font-size: 1rem; font-weight: 600; color: ${token.text};">${escapeHtml(title)}</h3>`,
-		description
-			? `<p style="margin: 0.25rem 0 0; font-size: 0.875rem; color: ${token.textMuted};">${escapeHtml(description)}</p>`
-			: '',
-	].join('');
+type ChromeOptions = Partial<Record<(typeof CHROME_OPTIONS)[number], string>>;
 
-	const body = [
-		`<div style="padding: 1em 1.25rem;">`,
-		`<div class="likec4-frame" style="position: relative; width: 100%; height: ${height}px; min-height: ${height}px;">`,
-		`<p class="likec4-loading" aria-live="polite" style="color: ${token.textMuted};">${escapeHtml(STRINGS['likec4.fence.loading'])}</p>`,
-		`</div>`,
-		`</div>`,
-	].join('');
+function chromeOptions(options: Record<string, string | undefined>): ChromeOptions {
+	const picked: ChromeOptions = {};
 
-	const shell = collapsible
-		? `<details${defaultOpen ? ' open' : ''}><summary style="cursor: pointer; ${headerStyle}">${heading}</summary>${body}</details>`
-		: `<header style="${headerStyle}">${heading}</header>${body}`;
+	for (const key of CHROME_OPTIONS) {
+		if (options[key] !== undefined) picked[key] = options[key];
+	}
 
-	return [
-		`<section class="not-content likec4-md-fence" ${data} style="margin: 1.5rem 0; overflow: hidden; border: 1px solid ${token.border}; border-radius: 0.75rem; background: ${token.surfaceAlt};">`,
-		shell,
-		`</section>`,
-	].join('');
+	return picked;
 }
 
-function placeholderOptions(
-	options: FenceMeta,
-): Pick<FencePlaceholder, 'title' | 'description' | 'height' | 'collapsible' | 'defaultOpen'> {
-	const height = Number.parseInt(options.height ?? '', 10);
+const ICON_PATHS =
+	'<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M10 6h4M17.5 9v6"/>';
 
-	return {
-		title: options.title || undefined,
-		description: options.description || undefined,
-		height: Number.isFinite(height) ? height : undefined,
-		collapsible: options.collapsible !== 'false',
-		defaultOpen: options.defaultOpen !== 'false',
+function icon(className: string): string {
+	return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS}</svg>`;
+}
+
+function attr(name: string, value: string | undefined): string {
+	return value === undefined ? '' : ` ${name}="${escapeHtml(value)}"`;
+}
+
+/**
+ * The HTML a .md fence becomes: the markup `DiagramShell.astro` renders, styled
+ * by the same `likec4.css`, with the view and model on the `<section>` for
+ * `md-fences.tsx` to mount into its frame. Everything is escaped — titles and
+ * model labels are author text. Throws on a bad `mode`, `height` or `width`.
+ */
+export function fencePlaceholder({ viewId, model, project, ...props }: FencePlaceholder): string {
+	const chrome = resolveChrome(props, MD_DEFAULTS);
+	const { mode, title, description, hint, badge, label } = chrome;
+	const modal = isModal(mode);
+	const hasHeading = Boolean(title || description || hint);
+	const collapses = mode === 'card' && chrome.collapsible && hasHeading;
+	const dialogId = modal ? nextDialogId('likec4-md-dialog') : undefined;
+	const titleId = dialogId && title ? `${dialogId}-title` : undefined;
+	const openLabel = STRINGS['likec4.dialog.open'];
+
+	const heading = (inline: boolean, level = 3): string => {
+		const [wrap, titleTag, text] = inline ? ['span', 'span', 'span'] : ['div', `h${level}`, 'p'];
+		const id = inline ? undefined : titleId;
+
+		return [
+			`<${wrap} class="likec4-shell__heading">`,
+			title ? `<${titleTag} class="likec4-shell__title"${attr('id', id)}>${escapeHtml(title)}</${titleTag}>` : '',
+			description ? `<${text} class="likec4-shell__description">${escapeHtml(description)}</${text}>` : '',
+			hint ? `<${text} class="likec4-shell__hint">${escapeHtml(hint)}</${text}>` : '',
+			`</${wrap}>`,
+		].join('');
 	};
+
+	const opener = (className: string, content: string): string =>
+		`<button type="button" class="${className}" commandfor="${dialogId}" command="show-modal" data-likec4-open aria-haspopup="dialog">${content}</button>`;
+
+	let trigger = '';
+
+	if (mode === 'button') {
+		trigger = opener(
+			'likec4-trigger',
+			`${icon('likec4-trigger__icon')}<span class="likec4-trigger__label">${escapeHtml(label ?? title ?? openLabel)}</span>`,
+		);
+	} else if (mode === 'banner') {
+		trigger = opener(
+			'likec4-banner',
+			`${icon('likec4-banner__icon')}<span class="likec4-banner__text">${heading(true)}</span><span class="likec4-banner__action">${escapeHtml(label ?? openLabel)}</span>`,
+		);
+	}
+
+	const close = `<form method="dialog" class="likec4-dialog__close-form"><button class="likec4-dialog__close"${attr('aria-label', STRINGS['likec4.dialog.close'])}><span aria-hidden="true">✕</span></button></form>`;
+
+	let header = '';
+
+	if (collapses) {
+		header = `<summary class="likec4-shell__header">${heading(false)}</summary>`;
+	} else if (modal) {
+		header = `<header class="likec4-shell__header likec4-dialog__header">${heading(false, 2)}${close}</header>`;
+	} else if (mode !== 'bare' && hasHeading) {
+		header = `<header class="likec4-shell__header">${heading(false)}</header>`;
+	}
+
+	const body = [
+		`<div class="likec4-shell__body">`,
+		badge ? `<div class="likec4-badge"><span aria-hidden="true">🖱️</span><span>${escapeHtml(badge)}</span></div>` : '',
+		`<div class="likec4-frame">`,
+		`<p class="likec4-loading" aria-live="polite">${escapeHtml(STRINGS['likec4.fence.loading'])}</p>`,
+		`</div>`,
+		`</div>`,
+	].join('');
+
+	let container;
+
+	if (collapses) {
+		container = `<details class="likec4-shell__details"${chrome.defaultOpen ? ' open' : ''}>${header}${body}</details>`;
+	} else if (modal) {
+		const labelling = titleId ? attr('aria-labelledby', titleId) : attr('aria-label', label ?? openLabel);
+
+		container = `<dialog class="likec4-dialog" id="${dialogId}" closedby="any"${labelling}>${header}${body}</dialog>`;
+	} else {
+		container = `<div class="likec4-shell__content">${header}${body}</div>`;
+	}
+
+	const classes = ['not-content', 'likec4-shell', `likec4-shell--${mode}`, 'likec4-md-fence', chrome.class];
+
+	return [
+		`<section${attr('class', classes.filter(Boolean).join(' '))} data-likec4-mode="${mode}" data-astroc4-fence`,
+		attr('data-view-id', viewId),
+		attr('data-project', project || undefined),
+		model === undefined ? '' : attr('data-model', JSON.stringify(model)),
+		attr('style', instanceStyle(chrome.size, chrome.style)),
+		mode === 'bare' ? attr('aria-label', title) : '',
+		`>`,
+		trigger,
+		container,
+		`</section>`,
+	].join('');
 }
 
 function escapeHtml(value: string): string {
@@ -626,8 +700,16 @@ async function readFenceFile(
 }
 
 /** The placeholder a marker becomes; throws the reason it cannot become one. */
-async function markerPlaceholder(attributes: string, pageURL: URL | undefined, root: string): Promise<string> {
+async function markerPlaceholder(
+	attributes: string,
+	pageURL: URL | undefined,
+	root: string,
+	onUnknown: (message: string) => void,
+): Promise<string> {
 	const options = parseMarkerOptions(attributes);
+
+	for (const unknown of unknownOptions(Object.keys(options), MARKER_OPTIONS)) onUnknown(unknown);
+
 	const file = options.file;
 
 	if (!file) throw new Error('it has no file="…".');
@@ -658,7 +740,7 @@ async function markerPlaceholder(attributes: string, pageURL: URL | undefined, r
 		);
 	}
 
-	return fencePlaceholder({ viewId, model: layout.dump, ...placeholderOptions(options) });
+	return fencePlaceholder({ viewId, model: layout.dump, ...chromeOptions(options) });
 }
 
 export default likec4Fences;

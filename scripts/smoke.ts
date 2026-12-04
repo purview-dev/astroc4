@@ -30,7 +30,10 @@ page.on('console', (message) => {
 let packIconCount = 0;
 const imageIconSrcs = new Set<string>();
 
-/** Collapsed diagrams never mount, so every `<details>` is opened first. */
+/**
+ * Collapsed diagrams never mount, so every `<details>` is opened first, and a
+ * diagram in a dialog is opened the way a reader opens it: by its trigger.
+ */
 async function checkDiagrams(pathname: string, { expected }: { expected: number }): Promise<void> {
 	await page.goto(`${baseUrl}${pathname}`, { waitUntil: 'networkidle' });
 
@@ -52,16 +55,50 @@ async function checkDiagrams(pathname: string, { expected }: { expected: number 
 			await details.first().evaluate((el) => el.setAttribute('open', ''));
 		}
 
-		const label = await frame.evaluate(
-			(el) => el.closest('section')?.querySelector('h3')?.textContent?.trim() ?? 'unnamed',
-		);
+		const label = await frame.evaluate((el) => {
+			const shell = el.closest('.likec4-shell');
+			const title = shell?.querySelector('.likec4-shell__title')?.textContent ?? shell?.getAttribute('aria-label');
+
+			return title?.trim() || 'unnamed';
+		});
+
+		const dialog = frame.locator('xpath=ancestor::dialog[1]');
+		const inDialog = (await dialog.count()) > 0;
+
+		if (inDialog) {
+			await frame.locator('xpath=ancestor::section[1]').locator('[data-likec4-open]').click();
+
+			if (!(await dialog.evaluate((el) => (el as HTMLDialogElement).open && el.matches(':modal')))) {
+				failures.push(`${pathname} — "${label}": its trigger did not open a modal dialog`);
+				continue;
+			}
+		}
 
 		try {
-			await frame.locator(NODE).first().waitFor({ state: 'attached', timeout: 15_000 });
-			console.log(`✓ ${pathname} — "${label}" rendered ${await frame.locator(NODE).count()} nodes`);
+			await frame.locator(NODE).first().waitFor({ state: 'visible', timeout: 15_000 });
+			console.log(`✓ ${pathname} — "${label}" rendered ${await frame.locator(NODE).count()} nodes${inDialog ? ' in its dialog' : ''}`);
 		} catch {
-			failures.push(`${pathname} — "${label}" rendered no nodes`);
+			failures.push(`${pathname} — "${label}" rendered no nodes${inDialog ? ' in its dialog' : ''}`);
 			continue;
+		}
+
+		if (inDialog) {
+			await page.keyboard.press('Escape');
+
+			if (await dialog.evaluate((el) => (el as HTMLDialogElement).open)) {
+				failures.push(`${pathname} — "${label}": Escape did not close its dialog`);
+			}
+		}
+
+		// LikeC4 sizes its own view; a frame rule that loses to it leaves the view at its content's height.
+		const heights = await frame.evaluate((el) => {
+			const view = el.querySelector<HTMLElement>('.likec4-view, [data-likec4-view]');
+
+			return [Math.round(el.getBoundingClientRect().height), Math.round(view?.getBoundingClientRect().height ?? -1)];
+		});
+
+		if (heights[0] !== heights[1]) {
+			failures.push(`${pathname} — "${label}": the view is ${heights[1]}px tall in a ${heights[0]}px frame`);
 		}
 
 		const placeholder = frame.locator('.likec4-loading');
@@ -102,7 +139,8 @@ await checkDiagrams('/', { expected: 5 });
 await checkDiagrams('/named-projects/', { expected: 4 });
 await checkDiagrams('/fences/', { expected: 3 });
 // Plain .md: placeholders mounted by the injected page script, not islands.
-await checkDiagrams('/markdown-fences/', { expected: 2 });
+await checkDiagrams('/markdown-fences/', { expected: 4 });
+await checkDiagrams('/display-modes/', { expected: 7 });
 // The valid purview:likec4 marker's placeholder; the undeclared-view one keeps its Mermaid fallback instead.
 await checkDiagrams('/markers/', { expected: 1 });
 
@@ -217,6 +255,94 @@ if (styles.shellRadius !== '12px') failures.push(`Styling: shell radius ${styles
 if (!failures.some((f) => f.startsWith('Styling'))) {
 	console.log(`✓ Shell styled (radius ${styles.shellRadius}, border ${styles.summaryBorder})`);
 }
+
+// ── Display modes ───────────────────────────────────────────────────────────
+await page.goto(`${baseUrl}/display-modes/`, { waitUntil: 'networkidle' });
+const viewport = page.viewportSize()!;
+
+const modes = await page.evaluate(() => {
+	const shells = [...document.querySelectorAll<HTMLElement>('.likec4-shell')];
+	const titled = (text: string) => shells.find((shell) => shell.textContent?.includes(text));
+	const sized = titled('Half a column');
+	const brand = document.querySelector<HTMLElement>('.brand-diagram');
+	const bare = document.querySelector<HTMLElement>('.likec4-shell--bare');
+	const unchromed = shells.find(
+		(shell) => shell.matches('.likec4-shell--card') && !shell.querySelector('.likec4-shell__header'),
+	);
+
+	return {
+		modes: shells.map((shell) => shell.dataset.likec4Mode),
+		sizedWidth: sized ? getComputedStyle(sized).width : null,
+		sizedFrame: sized ? getComputedStyle(sized.querySelector('.likec4-frame')!).minHeight : null,
+		unchromedBadge: unchromed ? unchromed.querySelector('.likec4-badge') !== null : null,
+		bareHeader: bare ? bare.querySelector('.likec4-shell__header, .likec4-badge') !== null : null,
+		bareLabel: bare?.getAttribute('aria-label') ?? null,
+		brandRadius: brand ? getComputedStyle(brand).borderTopLeftRadius : null,
+		brandBorder: brand ? getComputedStyle(brand).borderTopWidth : null,
+		brandMargin: brand ? getComputedStyle(brand).marginTop : null,
+		brandTitle: brand?.querySelector('.likec4-shell__title em')?.textContent ?? null,
+		brandFooter: brand?.querySelector('.likec4-shell__footer a')?.getAttribute('href') ?? null,
+		triggerText: document.querySelector('.likec4-trigger')?.textContent?.trim() ?? null,
+	};
+});
+
+const expectMode = (what: string, actual: unknown, expected: unknown) => {
+	if (actual === expected) console.log(`✓ Display modes: ${what} (${String(actual)})`);
+	else failures.push(`Display modes: ${what} — got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
+};
+
+expectMode('modes in page order', modes.modes.join(','), 'card,card,bare,button,banner,card,button');
+expectMode('width="32rem" sizes the card', modes.sizedWidth, '512px');
+expectMode('height="40vh" sizes the frame', modes.sizedFrame, `${viewport.height * 0.4}px`);
+expectMode('badge={false} drops the badge', modes.unchromedBadge, false);
+expectMode('bare mode has no chrome', modes.bareHeader, false);
+expectMode('bare mode is labelled by its title', modes.bareLabel, 'Public containers');
+expectMode("a plain class beats the package's radius token", modes.brandRadius, '0px');
+expectMode("a plain class beats the package's border", modes.brandBorder, '3px');
+expectMode('style= reaches the root', modes.brandMargin, '32px');
+expectMode('the title slot renders', modes.brandTitle, 'from a slot');
+expectMode('the footer slot renders', modes.brandFooter, '/fences/');
+expectMode('label= names the button', modes.triggerText, 'Open the system context');
+
+const banner = page.locator('.likec4-shell--banner');
+await banner.locator('.likec4-banner').click();
+const bannerDialog = await banner.locator('dialog').evaluate((dialog) => ({
+	width: dialog.getBoundingClientRect().width,
+	frame: Math.round(Number.parseFloat(getComputedStyle(dialog.querySelector('.likec4-frame')!).minHeight)),
+	labelledBy: document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')?.textContent?.trim(),
+}));
+expectMode('width= sizes the dialog', Math.round(bannerDialog.width), Math.round(Math.min(viewport.width * 0.96, 1440, viewport.width - 32)));
+expectMode('height= sizes the frame in the dialog', bannerDialog.frame, Math.round(viewport.height * 0.7));
+expectMode('the dialog is labelled by its title', bannerDialog.labelledBy, 'A page load');
+
+// A click on the backdrop closes it, by `closedby="any"` or the fallback.
+await page.mouse.click(4, 4);
+expectMode('a backdrop click closes the dialog', await banner.locator('dialog').evaluate((d) => (d as HTMLDialogElement).open), false);
+
+await page.goto(`${baseUrl}/markdown-fences/`, { waitUntil: 'networkidle' });
+const mdBare = await page.locator('.md-bare').evaluate((shell) => ({
+	mode: (shell as HTMLElement).dataset.likec4Mode,
+	header: shell.querySelector('.likec4-shell__header') !== null,
+	frame: getComputedStyle(shell.querySelector('.likec4-frame')!).minHeight,
+}));
+expectMode('.md class= and mode= reach the placeholder', `${mdBare.mode}/${mdBare.header}`, 'bare/false');
+expectMode('.md fences are styled by likec4.css', mdBare.frame, '240px');
+
+// An empty fence in .mdx names a project view, but is a fence all the same: no
+// badge or view description, the fence's hint.
+await page.goto(`${baseUrl}/fences/`, { waitUntil: 'networkidle' });
+const emptyFence = await page
+	.locator('.likec4-shell', { hasText: 'A page load' })
+	.evaluate((shell) => ({
+		badge: shell.querySelector('.likec4-badge') !== null,
+		description: shell.querySelector('.likec4-shell__description') !== null,
+		hint: shell.querySelector('.likec4-shell__hint')?.textContent?.trim(),
+	}));
+expectMode('an empty .mdx fence has the fence defaults', JSON.stringify(emptyFence), JSON.stringify({
+	badge: false,
+	description: false,
+	hint: 'Click any node to open its details.',
+}));
 
 // ── Highlighting ────────────────────────────────────────────────────────────
 // Unhighlighted code is one colour; the grammar should produce several.

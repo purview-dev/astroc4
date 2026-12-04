@@ -100,9 +100,8 @@ fence as a highlighted code block instead of failing. Scope it with
 — collections are named, pages are globbed.
 
 In `.mdx` a fence becomes a component. In `.md` it becomes a placeholder that an
-injected page script mounts. It takes the same options (`title` defaults to
-"Diagram", `collapsible`, `defaultOpen`), but has no hint or badge and its
-strings are English.
+injected page script mounts. It has the same markup and takes the same options
+(`title` defaults to "Diagram"), but its strings are English.
 
 ## Markers: a GitHub-renderable fence paired with a LikeC4 model
 
@@ -122,14 +121,42 @@ inside the site.
   share the Markdown transform. `astroc4({ markers: { root: '...' } })` resolves `/`-rooted paths
   against a folder other than the default.
 
+## Display modes and chrome
+
+Every diagram (`<LikeC4View>` props, fence and marker meta keys) takes:
+
+- `mode`: `card` (default shell), `bare` (diagram only), `button` or `banner`
+  (a trigger that opens the diagram in a modal `<dialog>`).
+- `height` / `width`: pixels or any CSS length (`"60vh"`, `"min(90vw, 64rem)"`).
+  In `button` / `banner` they size the dialog's diagram.
+- `title`, `description`, `hint`, `badge`: a string, or `false` to hide it
+  (`hint=false` in a fence). `label` sets the trigger's text.
+- `class` / `style` on the root. `<LikeC4View>` also has slots `title`,
+  `description`, `footer` and `trigger`. In `banner`, slot content must be
+  phrasing content, because it sits inside a `<button>`.
+
+An unknown `mode`, or a `height` that is not a length, fails the build like an
+invalid fence. A key no option uses is only a warning ("did you mean …"), so
+read the build log after editing fence meta. Every fence, empty or not, `.md`
+or `.mdx`, has the same defaults (title "Diagram", the fence hint, no badge,
+420px); `<LikeC4View>` has its own.
+
 ## Styling
 
-Colours are public tokens a site sets on any ancestor, e.g.
-`:root { --likec4-accent: #0046be; }`. Available: `--likec4-border`, `-surface`,
-`-surface-alt`, `-text`, `-text-muted`, `-accent`, `-skeleton`, `-danger`,
-`-danger-soft`, `-danger-text`. Unset, they fall back to Starlight's
-`--sl-color-*`, then to neutral greys. Components only read them (never declare
-them), so overrides inherit; keep it that way when editing a component.
+All styles are one stylesheet (`components/likec4.css`), injected into every
+page, with each selector in `:where()`. Any site rule wins without specificity
+tricks: `.my-diagram { border: none }` is enough. The only exception is the
+rule that sizes LikeC4's runtime `.likec4-view`.
+
+Colours, radius and default sizes are public tokens a site sets on any
+ancestor, e.g. `:root { --likec4-accent: #0046be; }`. Available:
+`--likec4-border`, `-surface`, `-surface-alt`, `-text`, `-text-muted`,
+`-accent`, `-skeleton`, `-danger`, `-danger-soft`, `-danger-text`, `-radius`,
+`-backdrop`, `-height`, `-width`, `-dialog-height`, `-dialog-width`. Unset, they
+fall back to Starlight's `--sl-color-*`, then to neutral greys. The stylesheet
+only reads them (never declares them), so overrides inherit; keep it that way
+when editing it. Per-instance sizes go in private `--_likec4-*` properties for
+the same reason.
 
 ## Highlighting
 

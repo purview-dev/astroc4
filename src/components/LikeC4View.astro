@@ -2,17 +2,16 @@
 // The project is resolved on the server, so a bad `project` fails the build
 // rather than rendering an error box.
 
-import { likec4IdFor, projectNames } from 'virtual:astroc4/projects';
-
-import DiagramFrame from './DiagramFrame.astro';
-import DiagramShell from './DiagramShell.astro';
+import { type DiagramChromeProps, resolveChrome } from './chrome.ts';
+import DiagramShell, { type ChromeSlots } from './DiagramShell.astro';
 import LikeC4InlineView from './LikeC4InlineView';
 import LikeC4ProjectView from './LikeC4ProjectView';
 import LoadingPlaceholder from './LoadingPlaceholder.astro';
 import { getIslandLabels, getTranslator } from './labels';
-import { fileKey, resolveProjectId } from './utils';
+import { serverProjectId } from './project-id.ts';
+import { fileKey } from './utils';
 
-interface Props {
+type Props = DiagramChromeProps & {
 	viewId: string;
 	/** A project named in the plugin's `projects` option, or discovered under the site root. */
 	project?: string;
@@ -20,29 +19,33 @@ interface Props {
 	projectId?: string;
 	/** A single `.c4` file, relative to the site's `src/` folder. */
 	file?: string;
-	title?: string;
-	description?: string;
-	/** Height in pixels. */
-	height?: number;
-	collapsible?: boolean;
-	defaultOpen?: boolean;
-}
+};
 
 // `t` is Starlight's; outside Starlight `App.Locals` is empty, hence `unknown`.
 const t = getTranslator((Astro.locals as { t?: unknown }).t);
 const labels = getIslandLabels(t, 'likec4.view.loading');
 
-const {
-	viewId,
-	project,
-	projectId,
-	file,
-	title = t('likec4.view.title'),
-	description = t('likec4.view.description'),
-	height = 480,
-	collapsible = true,
-	defaultOpen = true,
-} = Astro.props;
+const { viewId, project, projectId, file, ...chromeProps } = Astro.props;
+
+let chrome;
+
+try {
+	chrome = resolveChrome(chromeProps, {
+		title: t('likec4.view.title'),
+		description: t('likec4.view.description'),
+		hint: t('likec4.view.hint'),
+		badge: t('likec4.view.badge'),
+		height: '480px',
+	});
+} catch (cause) {
+	throw new Error(`[astroc4] <LikeC4View viewId="${viewId}">: ${(cause as Error).message}`);
+}
+
+const slots: ChromeSlots = {};
+
+for (const name of ['title', 'description', 'footer', 'trigger'] as const) {
+	if (Astro.slots.has(name)) slots[name] = await Astro.slots.render(name);
+}
 
 let inlineModel: unknown;
 let likec4Id: string | undefined;
@@ -70,65 +73,31 @@ if (file !== undefined) {
 	}
 
 	inlineModel = layout.dump;
-} else if (projectNames.length > 0) {
-	const resolution = resolveProjectId(project ?? projectId, projectNames, labels);
-
-	if (resolution.error) {
-		throw new Error(`[astroc4] <LikeC4View viewId="${viewId}">: ${resolution.error}`);
-	}
-
-	likec4Id = likec4IdFor[resolution.resolvedProjectId!];
 } else {
-	// The site took discovery over, so only the island knows the projects.
-	likec4Id = project ?? projectId;
+	try {
+		likec4Id = serverProjectId(project ?? projectId, labels);
+	} catch (cause) {
+		throw new Error(`[astroc4] <LikeC4View viewId="${viewId}">: ${(cause as Error).message}`);
+	}
 }
 ---
 
 <DiagramShell
-	title={title}
-	description={description}
-	hint={t('likec4.view.hint')}
-	collapsible={collapsible}
-	defaultOpen={defaultOpen}
+	{...chrome}
+	openLabel={t('likec4.dialog.open')}
+	closeLabel={t('likec4.dialog.close')}
+	slots={slots}
 >
-	<div class="likec4-badge">
-		<span aria-hidden="true">🖱️</span>
-		<span>{t('likec4.view.badge')}</span>
-	</div>
-
-	<DiagramFrame height={height}>
-		{
-			inlineModel !== undefined ? (
-				<LikeC4InlineView model={inlineModel} viewId={viewId} labels={labels} client:only="react">
-					<LoadingPlaceholder slot="fallback" label={labels.loading} />
-				</LikeC4InlineView>
-			) : (
-				<LikeC4ProjectView viewId={viewId} projectId={likec4Id} labels={labels} client:only="react">
-					{/* Without `slot="fallback"`, Astro parks it in an inert <template>. */}
-					<LoadingPlaceholder slot="fallback" label={labels.loading} />
-				</LikeC4ProjectView>
-			)
-		}
-	</DiagramFrame>
-</DiagramShell>
-
-<style>
-	/* See DiagramShell for the token contract. */
-	.likec4-badge {
-		--_likec4-border: var(--likec4-border, var(--sl-color-gray-5, rgba(128, 128, 128, 0.35)));
-		--_likec4-surface: var(--likec4-surface, var(--sl-color-bg, transparent));
-		--_likec4-text-muted: var(--likec4-text-muted, var(--sl-color-gray-2, rgba(128, 128, 128, 0.95)));
-
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin-bottom: 0.75rem;
-		border: 1px solid var(--_likec4-border);
-		border-radius: 9999px;
-		background: var(--_likec4-surface);
-		padding: 0.25rem 0.75rem;
-		font-size: 0.75rem;
-		line-height: 1rem;
-		color: var(--_likec4-text-muted);
+	{
+		inlineModel !== undefined ? (
+			<LikeC4InlineView model={inlineModel} viewId={viewId} labels={labels} client:only="react">
+				<LoadingPlaceholder slot="fallback" label={labels.loading} />
+			</LikeC4InlineView>
+		) : (
+			<LikeC4ProjectView viewId={viewId} projectId={likec4Id} labels={labels} client:only="react">
+				{/* Without `slot="fallback"`, Astro parks it in an inert <template>. */}
+				<LoadingPlaceholder slot="fallback" label={labels.loading} />
+			</LikeC4ProjectView>
+		)
 	}
-</style>
+</DiagramShell>
